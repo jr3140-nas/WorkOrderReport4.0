@@ -87,7 +87,7 @@ ADDRESS_BOOK = [
 # Mapping from work order type codes to descriptive names.
 TYPE_MAP: Dict[str, str] = {
     "0": "Break In",
-    "1": "Maintenance Order",
+    "1": "Standard Corrective",
     "2": "Material Repair TMJ Order",
     "3": "Capital Project",
     "4": "Urgent Corrective",
@@ -583,7 +583,7 @@ import altair as alt
 
 _TYPE_COLORS = {
     "Break In": "#d62728",
-    "Maintenance Order": "#1f77b4",
+    "Standard Corrective": "#1f77b4",
     "Urgent Corrective": "#ff7f0e",
     "Emergency Order": "#d62728",
     "PM Restore/Replace": "#2ca02c",
