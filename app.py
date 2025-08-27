@@ -94,7 +94,7 @@ TYPE_MAP: Dict[str, str] = {
     "5": "Emergency Order",
     "6": "PM Restore/Replace",
     "7": "PM Inspection",
-    "8": "Follow Up Maintenance Order",
+    "8": "Follow Up Work Order",
     "9": "Standing W.O. - Do not Delete",
     "B": "Marketing",
     "C": "Cost Improvement",
@@ -588,7 +588,7 @@ _TYPE_COLORS = {
     "Emergency Order": "#d62728",
     "PM Restore/Replace": "#2ca02c",
     "PM Inspection": "#2ca02c",
-    "Follow Up Maintenance Order": "#d4c720",
+    "Follow Up Work Order": "#d4c720",
     "Project": "#9467bd",
 }
 
