@@ -87,14 +87,14 @@ ADDRESS_BOOK = [
 # Mapping from work order type codes to descriptive names.
 TYPE_MAP: Dict[str, str] = {
     "0": "Break In",
-    "1": "Standard Corrective WO",
+    "1": "Maintenance Order",
     "2": "Material Repair TMJ Order",
     "3": "Capital Project",
     "4": "Urgent Corrective",
     "5": "Emergency Order",
     "6": "PM Restore/Replace",
     "7": "PM Inspection",
-    "8": "Follow Up Work Order",
+    "8": "Follow Up Maintenance Order",
     "9": "Standing W.O. - Do not Delete",
     "B": "Marketing",
     "C": "Cost Improvement",
@@ -165,20 +165,6 @@ def load_timeworkbook(file_like) -> pd.DataFrame:
         df["CostCenter"] = pd.NA
     # === End CostCenter ensure ===
 
-def get_craft_order_df() -> pd.DataFrame:
-    """Return a DataFrame with the craft order."""
-    return pd.DataFrame({"Craft Description": CRAFT_ORDER})
-
-def get_address_book_df() -> pd.DataFrame:
-    """Return a cleaned DataFrame of the address book."""
-    df = pd.DataFrame(ADDRESS_BOOK)[["AddressBookNumber", "Name", "Craft Description"]]
-    df["AddressBookNumber"] = df["AddressBookNumber"].astype(str).str.strip()
-    df["Name"] = df["Name"].astype(str).str.strip()
-    df["Craft Description"] = df["Craft Description"].astype(str).str.strip()
-    return df
-
-
-
     # Ensure all required columns exist
     for c in REQUIRED_TIME_COLUMNS:
         if c not in df.columns:
@@ -226,9 +212,9 @@ def get_address_book_df() -> pd.DataFrame:
         df["Problem"] = pd.NA
     return df
 
-def get_order_df() -> pd.DataFrame:
+def get_craft_order_df() -> pd.DataFrame:
     """Return a DataFrame with the craft order."""
-    return pd.DataFrame({"Craft Description": ORDER})
+    return pd.DataFrame({"Craft Description": CRAFT_ORDER})
 
 def get_address_book_df() -> pd.DataFrame:
     """Return a cleaned DataFrame of the address book."""
@@ -238,7 +224,7 @@ def get_address_book_df() -> pd.DataFrame:
     df["Craft Description"] = df["Craft Description"].astype(str).str.strip()
     return df
 
-def _apply_category(df: pd.DataFrame, order_df: pd.DataFrame) -> pd.DataFrame:
+def _apply_craft_category(df: pd.DataFrame, order_df: pd.DataFrame) -> pd.DataFrame:
     """Assign categories to the craft description column so crafts are ordered consistently."""
     order = order_df["Craft Description"].tolist()
     seen: set[str] = set()
@@ -277,7 +263,7 @@ def _map_type(value):
 def prepare_report_data(
     time_df: pd.DataFrame,
     addr_df: pd.DataFrame,
-    order_df: pd.DataFrame,
+    craft_order_df: pd.DataFrame,
     selected_date,
 ) -> Dict[str, Any]:
     """Prepare the report data for the selected production date.
@@ -360,7 +346,6 @@ def _df_for_pdf(df: pd.DataFrame) -> pd.DataFrame:
 # work order table, splitting the rows across multiple pages as needed.  These
 # helpers return matplotlib Figure objects which the main ``build_pdf``
 # function writes to the PdfPages instance.
-
 def _create_summary_figure(df_detail: pd.DataFrame, craft_name: str) -> plt.Figure:
     """
     Create a summary figure for a single craft.  The layout consists of a bar
@@ -400,7 +385,7 @@ def _create_summary_figure(df_detail: pd.DataFrame, craft_name: str) -> plt.Figu
         else:
             colors_list.append(default_color)
     # Render bars with a fixed width so a single bar does not occupy the
-    # entire chart width.  Positions are spaced uniformly along the x‑axis.
+    # entire chart width.  Positions are spaced uniformly along the x-axis.
     positions = np.arange(len(agg))
     bar_width = 1.2  # relative width of each bar (doubled for thicker bars)
     ax_bar.bar(positions, agg["hours"], color=colors_list, width=bar_width)
@@ -435,7 +420,6 @@ def _create_summary_figure(df_detail: pd.DataFrame, craft_name: str) -> plt.Figu
     table.set_fontsize(8)
     table.auto_set_column_width(col=list(range(len(col_labels))))
     return fig
-
 
 def _create_detail_table_figures(
     df_detail: pd.DataFrame, craft_name: str, rows_per_page: int = 20
@@ -502,7 +486,7 @@ def _create_detail_table_figures(
         fig.suptitle(title, fontsize=14, y=0.95)
         ax = fig.add_axes([0.02, 0.05, 0.96, 0.85])
         ax.axis("off")
-        # Build the table using the wrapped data.  All cells are left‑aligned and
+        # Build the table using the wrapped data.  All cells are left-aligned and
         # fixed column widths are supplied via ``colWidths``.  These widths are
         # relative proportions and will remain consistent across pages.
         table = ax.table(
@@ -548,7 +532,7 @@ def build_pdf(report: Dict[str, Any], date_label: str) -> bytes:
     Construct a PDF report with summary charts for each craft group along with
     overall statistics.  This implementation uses matplotlib to render bar charts
     and writes each figure to a multipage PDF via PdfPages.  A title page and an
-    optional overall summary page are included before the per‑craft pages.
+    optional overall summary page are included before the per-craft pages.
 
     :param report: The dictionary produced by ``prepare_report_data`` with keys
         ``groups`` (list of (craft_name, payload) tuples) and
@@ -599,23 +583,21 @@ import altair as alt
 
 _TYPE_COLORS = {
     "Break In": "#d62728",
-    "Standard Corrective WO": "#1f77b4",
+    "Maintenance Order": "#1f77b4",
     "Urgent Corrective": "#ff7f0e",
     "Emergency Order": "#d62728",
     "PM Restore/Replace": "#2ca02c",
     "PM Inspection": "#2ca02c",
-    "Follow Up Work Order": "#d4c720",
+    "Follow Up Maintenance Order": "#d4c720",
     "Project": "#9467bd",
 }
 
 def _craft_dashboard_block(df_detail: pd.DataFrame) -> None:
-    """Render dashboard metrics and chart for a single craft (hours only)."""
+    """Render dashboard metrics and chart for a single craft in the Streamlit app."""
     if df_detail is None or df_detail.empty:
         return
-
     df = df_detail.copy()
     df["Sum of Hours"] = pd.to_numeric(df["Sum of Hours"], errors="coerce").fillna(0.0)
-
     agg = (
         df.groupby("Type", dropna=False)["Sum of Hours"]
         .sum()
@@ -623,27 +605,31 @@ def _craft_dashboard_block(df_detail: pd.DataFrame) -> None:
         .rename(columns={"Sum of Hours": "hours"})
         .sort_values("hours", ascending=False)
     )
-
-    total = float(agg["hours"].sum()) if not agg.empty else 0.0
-
-    # Only show Total Hours (remove Top Type and %)
-    st.metric("Total Hours", f"{total:,.2f}")
-
-    if agg.empty:
-        return
-
-    # Bar chart: Type vs Hours (no percent anywhere)
-    color_scale = alt.Scale(domain=list(_TYPE_COLORS.keys()), range=list(_TYPE_COLORS.values()))
-    base = alt.Chart(agg).mark_bar().encode(
-        x=alt.X("Type:N", sort="-y", title="Work Order Type",
-                scale=alt.Scale(paddingInner=0.3, paddingOuter=0.2)),
-        y=alt.Y("hours:Q", title="Hours"),
-        color=alt.Color("Type:N", scale=color_scale),
-        tooltip=[alt.Tooltip("Type:N"), alt.Tooltip("hours:Q", format=",.2f")],
+    total = float(agg["hours"].sum())
+    if total <= 0:
+        total = 0.0
+    agg["percent"] = np.where(total > 0, (agg["hours"] / total) * 100.0, 0.0)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Total Hours", f"{total:,.2f}")
+    top_type = agg.iloc[0]["Type"] if not agg.empty else "-"
+    top_pct = agg.iloc[0]["percent"] if not agg.empty else 0.0
+    c2.metric("Top Type", f"{top_type}")
+    c3.metric("% in Top Type", f"{top_pct:.1f}%")
+    # Create a base chart with explicit padding so single bars do not fill the
+    # entire width of the chart.  The scale paddings ensure there is space
+    # around bars even when only one type is present.  Tooltips show the
+    # type and hours when hovering.
+    base = alt.Chart(agg).encode(
+        x=alt.X(
+            "Type:N",
+            sort="-y",
+            title="Work Order Type",
+            scale=alt.Scale(paddingInner=0.3, paddingOuter=0.2),
+        ),
+        tooltip=[alt.Tooltip("Type:N"), alt.Tooltip("hours:Q", format=".2f")],
     )
+    color_scale = alt.Scale(domain=list(_TYPE_COLORS.keys()), range=list(_TYPE_COLORS.values()))
     st.caption("Hours by Work Order Type")
-    st.altair_chart(base.properties(height=300), use_container_width=True)
-
     # Set a fixed bar size so that bars do not automatically stretch across
     # the available width.  Doubling the previous thickness results in a bar
     # size of 50 pixels for a more substantial appearance.
@@ -657,11 +643,11 @@ def _craft_dashboard_block(df_detail: pd.DataFrame) -> None:
     )
     # Render the chart inside a narrower column so it does not span the full width.
     # Using a 3:1 column ratio leaves 25% of the space empty, effectively
-    # shrinking the x‑axis.  The bar thickness is unchanged (size=50).
+    # shrinking the x-axis.  The bar thickness is unchanged (size=50).
     chart_col, _ = st.columns([3, 1])
     chart_col.altair_chart(chart, use_container_width=True)
     # Prepare breakdown table showing only hours with exactly two decimal places.  Convert
-    # numeric values to strings so Streamlit will left‑align them.  This avoids the
+    # numeric values to strings so Streamlit will left-align them.  This avoids the
     # default right alignment for numeric columns in st.dataframe.
     breakdown_df = agg[["Type", "hours"]].copy()
     # Format Hours with two decimal places as a string
@@ -675,7 +661,7 @@ def _craft_dashboard_block(df_detail: pd.DataFrame) -> None:
     tbl_col.dataframe(breakdown_df, use_container_width=True, hide_index=True)
 
 def _style_breakdown(df: pd.DataFrame):
-    """Return a pandas Styler so 'Type' is right‑aligned and 'hours' is left‑aligned."""
+    """Return a pandas Styler so 'Type' is right-aligned and 'hours' is left-aligned."""
     if df is None or df.empty:
         return df
     try:
@@ -754,15 +740,15 @@ sort_option = st.sidebar.radio(
 
 st.sidebar.subheader("Export")
 # To generate an exact snapshot of the current dashboard as a PDF, we embed
-# a client‑side script that leverages html2canvas and jsPDF.  When the
+# a client-side script that leverages html2canvas and jsPDF.  When the
 # button is clicked, the sidebar is temporarily hidden, the entire page is
-# captured as a high‑resolution canvas, and a landscape PDF is generated
+# captured as a high-resolution canvas, and a landscape PDF is generated
 # and automatically downloaded.  After generation, the sidebar is restored.
 import streamlit.components.v1 as components  # type: ignore
 snapshot_button_html = """
-<button id=\"snapshotBtn\" style=\"margin-top:10px;padding:6px 12px;font-size:14px;\">Download Dashboard PDF</button>
-<script src=\"https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js\"></script>
-<script src=\"https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js\"></script>
+<button id="snapshotBtn" style="margin-top:10px;padding:6px 12px;font-size:14px;">Download Dashboard PDF</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
   document.getElementById('snapshotBtn').addEventListener('click', function() {
     const { jsPDF } = window.jspdf;
