@@ -615,12 +615,10 @@ def _craft_dashboard_block(df_detail: pd.DataFrame) -> None:
     if total <= 0:
         total = 0.0
     agg["percent"] = np.where(total > 0, (agg["hours"] / total) * 100.0, 0.0)
-    c1, c2, c3 = st.columns(3)
+    c1 = st.columns(1)
     c1.metric("Total Hours", f"{total:,.2f}")
     top_type = agg.iloc[0]["Type"] if not agg.empty else "-"
     top_pct = agg.iloc[0]["percent"] if not agg.empty else 0.0
-    c2.metric("Top Type", f"{top_type}")
-    c3.metric("% in Top Type", f"{top_pct:.1f}%")
     # Create a base chart with explicit padding so single bars do not fill the
     # entire width of the chart.  The scale paddings ensure there is space
     # around bars even when only one type is present.  Tooltips show the
