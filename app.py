@@ -165,7 +165,17 @@ def load_timeworkbook(file_like) -> pd.DataFrame:
         df["CostCenter"] = pd.NA
     # === End CostCenter ensure ===
 
+def get_craft_order_df() -> pd.DataFrame:
+    """Return a DataFrame with the craft order."""
+    return pd.DataFrame({"Craft Description": CRAFT_ORDER})
 
+def get_address_book_df() -> pd.DataFrame:
+    """Return a cleaned DataFrame of the address book."""
+    df = pd.DataFrame(ADDRESS_BOOK)[["AddressBookNumber", "Name", "Craft Description"]]
+    df["AddressBookNumber"] = df["AddressBookNumber"].astype(str).str.strip()
+    df["Name"] = df["Name"].astype(str).str.strip()
+    df["Craft Description"] = df["Craft Description"].astype(str).str.strip()
+    return df
 
 
 
