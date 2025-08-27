@@ -216,9 +216,9 @@ def load_timeworkbook(file_like) -> pd.DataFrame:
         df["Problem"] = pd.NA
     return df
 
-def get_craft_order_df() -> pd.DataFrame:
+def get_order_df() -> pd.DataFrame:
     """Return a DataFrame with the craft order."""
-    return pd.DataFrame({"Craft Description": CRAFT_ORDER})
+    return pd.DataFrame({"Craft Description": ORDER})
 
 def get_address_book_df() -> pd.DataFrame:
     """Return a cleaned DataFrame of the address book."""
@@ -228,7 +228,7 @@ def get_address_book_df() -> pd.DataFrame:
     df["Craft Description"] = df["Craft Description"].astype(str).str.strip()
     return df
 
-def _apply_craft_category(df: pd.DataFrame, order_df: pd.DataFrame) -> pd.DataFrame:
+def _apply_category(df: pd.DataFrame, order_df: pd.DataFrame) -> pd.DataFrame:
     """Assign categories to the craft description column so crafts are ordered consistently."""
     order = order_df["Craft Description"].tolist()
     seen: set[str] = set()
@@ -267,7 +267,7 @@ def _map_type(value):
 def prepare_report_data(
     time_df: pd.DataFrame,
     addr_df: pd.DataFrame,
-    craft_order_df: pd.DataFrame,
+    order_df: pd.DataFrame,
     selected_date,
 ) -> Dict[str, Any]:
     """Prepare the report data for the selected production date.
@@ -599,11 +599,13 @@ _TYPE_COLORS = {
 }
 
 def _craft_dashboard_block(df_detail: pd.DataFrame) -> None:
-    """Render dashboard metrics and chart for a single craft in the Streamlit app."""
+    """Render dashboard metrics and chart for a single craft (hours only)."""
     if df_detail is None or df_detail.empty:
         return
+
     df = df_detail.copy()
     df["Sum of Hours"] = pd.to_numeric(df["Sum of Hours"], errors="coerce").fillna(0.0)
+
     agg = (
         df.groupby("Type", dropna=False)["Sum of Hours"]
         .sum()
@@ -611,29 +613,27 @@ def _craft_dashboard_block(df_detail: pd.DataFrame) -> None:
         .rename(columns={"Sum of Hours": "hours"})
         .sort_values("hours", ascending=False)
     )
-    total = float(agg["hours"].sum())
-    if total <= 0:
-        total = 0.0
-    agg["percent"] = np.where(total > 0, (agg["hours"] / total) * 100.0, 0.0)
-    c1 = st.columns(1)
-    c1.metric("Total Hours", f"{total:,.2f}")
-    top_type = agg.iloc[0]["Type"] if not agg.empty else "-"
-    top_pct = agg.iloc[0]["percent"] if not agg.empty else 0.0
-    # Create a base chart with explicit padding so single bars do not fill the
-    # entire width of the chart.  The scale paddings ensure there is space
-    # around bars even when only one type is present.  Tooltips show the
-    # type and hours when hovering.
-    base = alt.Chart(agg).encode(
-        x=alt.X(
-            "Type:N",
-            sort="-y",
-            title="Work Order Type",
-            scale=alt.Scale(paddingInner=0.3, paddingOuter=0.2),
-        ),
-        tooltip=[alt.Tooltip("Type:N"), alt.Tooltip("hours:Q", format=".2f")],
-    )
+
+    total = float(agg["hours"].sum()) if not agg.empty else 0.0
+
+    # Only show Total Hours (remove Top Type and %)
+    st.metric("Total Hours", f"{total:,.2f}")
+
+    if agg.empty:
+        return
+
+    # Bar chart: Type vs Hours (no percent anywhere)
     color_scale = alt.Scale(domain=list(_TYPE_COLORS.keys()), range=list(_TYPE_COLORS.values()))
+    base = alt.Chart(agg).mark_bar().encode(
+        x=alt.X("Type:N", sort="-y", title="Work Order Type",
+                scale=alt.Scale(paddingInner=0.3, paddingOuter=0.2)),
+        y=alt.Y("hours:Q", title="Hours"),
+        color=alt.Color("Type:N", scale=color_scale),
+        tooltip=[alt.Tooltip("Type:N"), alt.Tooltip("hours:Q", format=",.2f")],
+    )
     st.caption("Hours by Work Order Type")
+    st.altair_chart(base.properties(height=300), use_container_width=True)
+
     # Set a fixed bar size so that bars do not automatically stretch across
     # the available width.  Doubling the previous thickness results in a bar
     # size of 50 pixels for a more substantial appearance.
