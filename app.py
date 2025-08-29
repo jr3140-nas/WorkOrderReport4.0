@@ -264,9 +264,9 @@ def prepare_report_data(
     time_df: pd.DataFrame,
     addr_df: pd.DataFrame,
     craft_order_df: pd.DataFrame,
-    selected_date,
+    selected_dates: List,
 ) -> Dict[str, Any]:
-    """Prepare the report data for the selected production date.
+    """Prepare the report data for the selected production date(s).
 
     Returns a dictionary with keys:
       - ``groups``: a list of tuples (craft_name, payload) where payload contains a
@@ -274,7 +274,8 @@ def prepare_report_data(
       - ``full_detail``: the complete filtered DataFrame of selected columns.
       - ``unmapped_people``: a list of address book entries that could not be mapped.
     """
-    f = time_df[time_df["Production Date"] == selected_date].copy()
+    prod_dates = pd.to_datetime(time_df["Production Date"]).dt.date
+    f = time_df[prod_dates.isin(selected_dates)].copy()
     f["AddressBookNumber"] = f["AddressBookNumber"].astype(str).str.strip()
     addr_df["AddressBookNumber"] = addr_df["AddressBookNumber"].astype(str).str.strip()
     merged = f.merge(
@@ -537,7 +538,7 @@ def build_pdf(report: Dict[str, Any], date_label: str) -> bytes:
     :param report: The dictionary produced by ``prepare_report_data`` with keys
         ``groups`` (list of (craft_name, payload) tuples) and
         ``full_detail`` (DataFrame containing all records).
-    :param date_label: The selected date string used in the report title and
+    :param date_label: The selected date string(s) used in the report title and
         output file name.
     :return: Bytes representing the PDF document.
     """
@@ -725,10 +726,18 @@ if "Production Date" not in time_df.columns or time_df["Production Date"].dropna
 dates = sorted(pd.to_datetime(time_df["Production Date"]).dt.date.unique())
 date_labels = [datetime.strftime(pd.to_datetime(d), "%m/%d/%Y") for d in dates]
 label_to_date = dict(zip(date_labels, dates))
-selected_label = st.selectbox("Select Production Date", options=date_labels, index=len(date_labels) - 1)
-selected_date = label_to_date[selected_label]
+selected_labels = st.multiselect(
+    "Select Production Date(s)",
+    options=date_labels,
+    default=[date_labels[-1]],
+)
+if not selected_labels:
+    st.sidebar.error("Select at least one production date.")
+    st.stop()
+selected_label_text = ", ".join(selected_labels)
+selected_dates = [label_to_date[label] for label in selected_labels]
 
-report = prepare_report_data(time_df, addr_df, craft_df, selected_date)
+report = prepare_report_data(time_df, addr_df, craft_df, selected_dates)
 
 # Sidebar controls for sorting detail tables.  This does not affect the
 # summary metrics or charts.  The user can choose to sort by Name (the
@@ -774,7 +783,7 @@ snapshot_button_html = """
 """
 components.html(snapshot_button_html, height=120)
 
-st.markdown(f"### Report for {selected_label}")
+st.markdown(f"### Report for {selected_label_text}")
 
 col_cfg = {
     "Name": st.column_config.TextColumn("Name", width=200),
@@ -823,6 +832,6 @@ if not report["full_detail"].empty:
     st.download_button(
         "Download filtered detail (CSV)",
         data=csv_bytes,
-        file_name=f"workorder_detail_{selected_label.replace('/', '-')}.csv",
+        file_name=f"workorder_detail_{'_'.join([lbl.replace('/', '-') for lbl in selected_labels])}.csv",
         mime="text/csv",
     )
