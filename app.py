@@ -527,57 +527,6 @@ def _create_detail_table_figures(
         figures.append(fig)
     return figures
 
-def build_pdf(report: Dict[str, Any], date_label: str) -> bytes:
-    """
-    Construct a PDF report with summary charts for each craft group along with
-    overall statistics.  This implementation uses matplotlib to render bar charts
-    and writes each figure to a multipage PDF via PdfPages.  A title page and an
-    optional overall summary page are included before the per-craft pages.
-
-    :param report: The dictionary produced by ``prepare_report_data`` with keys
-        ``groups`` (list of (craft_name, payload) tuples) and
-        ``full_detail`` (DataFrame containing all records).
-    :param date_label: The selected date string used in the report title and
-        output file name.
-    :return: Bytes representing the PDF document.
-    """
-    buffer = io.BytesIO()
-    with PdfPages(buffer) as pdf:
-        # Title page
-        fig_title = plt.figure(figsize=(11, 8.5))
-        fig_title.text(0.5, 0.6, "Work Order Reporting App", fontsize=24, ha="center")
-        fig_title.text(0.5, 0.5, f"Report for {date_label}", fontsize=16, ha="center")
-        plt.axis("off")
-        pdf.savefig(fig_title)
-        plt.close(fig_title)
-
-        # Overall summary page
-        full_detail = report.get("full_detail")
-        if isinstance(full_detail, pd.DataFrame) and not full_detail.empty:
-            summary_fig = _create_summary_figure(full_detail, "Overall Summary")
-            pdf.savefig(summary_fig)
-            plt.close(summary_fig)
-
-            # Do not include full-detail pages for the overall summary.  The
-            # detail tables will be presented under each craft section.
-
-        # Per-craft pages
-        for craft_name, payload in report.get("groups", []):
-            df_detail = payload.get("detail")
-            if df_detail is None or df_detail.empty:
-                continue
-            # Summary page for this craft
-            craft_summary_fig = _create_summary_figure(df_detail, craft_name)
-            pdf.savefig(craft_summary_fig)
-            plt.close(craft_summary_fig)
-            # Detail table pages for this craft
-            craft_detail_figs = _create_detail_table_figures(df_detail, craft_name)
-            for fig in craft_detail_figs:
-                pdf.savefig(fig)
-                plt.close(fig)
-    buffer.seek(0)
-    return buffer.read()
-
 # === Mini-dashboard helpers for Streamlit ===
 import altair as alt
 
