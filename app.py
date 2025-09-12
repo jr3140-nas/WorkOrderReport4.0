@@ -494,3 +494,4 @@ report = prepare_report_data(time_df, addr_df, craft_df, selected_date)
 st.sidebar.subheader("Table Sorting")
 sort_option = st.sidebar.radio(
     "Sort tables by", options=["Name", "Work Order # (descending)"], index=0
+)
